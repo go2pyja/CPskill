@@ -81,12 +81,18 @@ def _prepare(data: dict) -> tuple[dict, dict[Path, tuple[int, str]]]:
                     "raw": stage.get("raw"),
                     "inputs": [item(x) for x in stage.get("inputs") or []],
                     "outputs": [item(x) for x in stage.get("outputs") or []],
+                    "ref_sets": [
+                        {"segment": r["segment"], "source": r["source"],
+                         "images": [item(x) for x in r["images"]]}
+                        for r in stage.get("ref_sets") or []
+                    ],
                 }
             )
         groups.append(dict(name=str(group.get("name", i + 1)), stages=stages))
     return dict(
         title=str(data.get("title") or "单集流程实验"),
         mode=str(data.get("mode") or "阶段测试"),
+        open_references=data.get("open_references") is True,
         notes=data.get("notes") or [],
         source=str(data.get("source") or ""),
         version=str(data.get("version") or ""),

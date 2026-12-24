@@ -23,6 +23,7 @@ from view import (
     outputs,
     patch,
     read,
+    reference_sets,
     save,
     walk,
 )
@@ -168,16 +169,21 @@ def history_stats(manifest):
 
 def publish(data, a):
     # Scrub everything except file references produced by Files, which are consumed only by render.
-    items = [x for g in data["groups"] for s in g["stages"] for x in s["inputs"] + s["outputs"]]
-    paths = [x.get("path") for x in items]
+    def items(doc):
+        for group in doc["groups"]:
+            for stage in group["stages"]:
+                yield from stage["inputs"]
+                yield from stage["outputs"]
+                for refs in stage.get("ref_sets", []):
+                    yield from refs["images"]
+
+    paths = [x.get("path") for x in items(data)]
     public = clean(data)
     for r in walk(public):
         r.pop("path", None)
     save(a.out / "report.json", public)
     if not a.offline_report:
-        for x, path in zip(
-            (x for g in public["groups"] for s in g["stages"] for x in s["inputs"] + s["outputs"]), paths
-        ):
+        for x, path in zip(items(public), paths, strict=True):
             if path:
                 x["path"] = path
     render(public, a.out / "index.html")
@@ -298,6 +304,7 @@ async def main(a):
                     status=("reused" if i < a.start else "ok") if out else "skipped",
                     inputs=inputs(src, i, files),
                     outputs=out,
+                    ref_sets=reference_sets(src, i, files, archive=archive),
                     note="复用冻结的上游输入" if i < a.start else "历史留存内容" if out else "无可用归档",
                 )
             if eng and i >= a.start:

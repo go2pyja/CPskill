@@ -40,6 +40,7 @@ from view import (
     msg,
     outputs,
     read,
+    reference_sets,
     save,
     walk,
 )
@@ -589,6 +590,7 @@ async def simulate(src, refs, settings, args, stage, files, changed):
             pass
     else:
         plan_jobs(stage, media.plan(s, "videos"))
+        stage["ref_sets"] = reference_sets(s, i, files, jobs=stage["raw"]["媒体请求"], unsent=True)
     if i < 6:
         stage["raw"]["合并后写词参数"] = rt.context.stage_params["manager"].model_dump()
     stage.update(
@@ -720,6 +722,11 @@ async def run(src, refs, settings, args, stages, trial, files, changed, source):
                 return
             finally:
                 st.update(seconds=round(time.perf_counter() - start, 3), outputs=outputs(s, i, files))
+                if i in (5, 6):
+                    st["ref_sets"] = reference_sets(
+                        s, i, files, jobs=st["raw"].get("媒体请求", []),
+                        unsent=not (args.images if i == 5 else args.videos),
+                    )
                 st["raw"]["最后状态"] = s.get("last_status")
                 st["raw"]["校验信息"] = s.get("last_issues")
                 snapshot_state(s, trial, files, source)

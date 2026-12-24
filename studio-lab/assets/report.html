@@ -43,6 +43,20 @@ dialog{background:white;border:1px solid #dbe2e8;max-width:94vw;width:850px;max-
 .stats.offlineStats .stat:nth-child(2){display:block}
 @media(max-width:1020px){.stats.offlineStats .stat:last-child{display:none}}
 @media(max-width:780px){.stats.offlineStats .stat{padding:0 8px}.stats.offlineStats .stat:first-child{padding-left:0}}
+.refpair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.refpair .panel{min-width:0}.reflane .phead{background:#eff9f6}.lane6 .phead{background:#eff4ff}
+.lane6 .phead .icon,.lane6 .cap{color:#3455a1}
+.refslots{grid-template-columns:repeat(4,minmax(0,1fr));gap:20px 12px}
+.refslot{min-width:0}.refslots img{aspect-ratio:1.18;object-fit:contain;background:#f8fafc}
+.refslots .thumb{border-radius:9px}.refslots small{font-size:13px;font-weight:560;margin-top:7px;color:#24364b}
+.refslots .cap{background:#076e62f2;color:white;top:5px;left:5px;padding:3px 6px}
+.lane6 .cap{background:#38569eef;color:white}
+.refslots .linkslot,.refslots .onlyslot{font-size:12px;font-weight:400;margin-top:1px;color:var(--muted)}
+.refslots .onlyslot{color:#3455a1;font-weight:600}
+.refmiss{display:grid;place-content:center;gap:6px;aspect-ratio:1.2;text-align:center;background:#f3f5f8;border:1px dashed #c8d3dc;border-radius:8px;color:var(--muted);font-size:12px}
+@media(max-width:1150px){.refslots{grid-template-columns:repeat(3,minmax(0,1fr))}.navlinks{gap:11px}.nav{gap:16px}}
+@media(max-width:880px){.refpair{grid-template-columns:1fr}.navitem .cnt{display:none}.navlinks{overflow:auto;min-width:0}.navitem{flex:none}}
+@media(max-width:780px){.navlinks{justify-content:space-between;gap:6px}.navitem{font-size:12px}.refslots small{font-size:12px}.refslots .cap{font-size:10px;top:2px;left:2px;padding:2px 4px}}
 </style></head>
 <body><header class="header"><div class="max nav" id="nav"></div></header><main class="max" id="main"><div class="loading">正在读取离线报告…</div></main>
 <dialog id="pop"></dialog><div id="toast" role="status"></div><input id="upl" type="file" accept=".json" hidden>

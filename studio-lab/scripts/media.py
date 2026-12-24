@@ -71,6 +71,9 @@ def plan(state, phase, targets=None, *, _store=None):
                 _store.check_source(src)
         return [src["resource_id"] for src in sources]
 
+    def bindings(sources):
+        return [{k: src.get(k) for k in ("resource_id", "revision", "content_sha256")} for src in sources]
+
     if phase == "videos":
         workflow.validate_groups(state)
         blocked = workflow._blocked_videos(a)
@@ -89,6 +92,7 @@ def plan(state, phase, targets=None, *, _store=None):
                     provider=m.DIRECT,
                     prompt=segment.prompt,
                     refs=refs(sources),
+                    ref_bindings=bindings(sources),
                     revision=rev,
                     ratio=p.ratio,
                     duration=p.duration,
@@ -136,6 +140,7 @@ def plan(state, phase, targets=None, *, _store=None):
                 ratio=job.aspect_ratio,
                 prompt=job.prompt,
                 refs=refs(details["source_revisions"]),
+                **({"ref_bindings": bindings(details["source_revisions"])} if phase == "frames" else {}),
                 reused=reused,
                 adopted=bool(job.reference_source),
             )

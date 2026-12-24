@@ -157,6 +157,62 @@ def new_stage(i):
     return dict(id=i, status="skipped", note="", inputs=[], outputs=[], calls=[], seconds=None, raw={})
 
 
+def reference_sets(s, i, files, *, jobs=(), archive=(), unsent=False):
+    """Bind slot N to the Nth source of this job, never to the Nth upstream asset."""
+    if i not in (5, 6):
+        return []
+    a = s["artifacts"]
+    frames = a.get("first_frames") or {}
+    videos = (a.get("render_manifest") or {}).get("segments") or {}
+    rows = frames if i == 5 else videos
+    planned = {j["key"]: j for j in jobs if j.get("phase") == ("frames" if i == 5 else "videos")}
+    names = {k: v.get("name") or k for k, v in (a.get("asset_specs") or {}).items()}
+    for row in (a.get("layout_images") or {}).values():
+        if rid := (row.get("image") or {}).get("resource_id"):
+            names[rid] = "地点平面图"
+    for row in frames.values():
+        if rid := (row.get("image") or {}).get("resource_id"):
+            names[rid] = "本段首帧" if i == 6 else "修订底图"
+    latest = {}
+    for row in archive:
+        if row.get("kind") == "video":
+            k = row["resource_key"]
+            if k not in latest or row["version"] >= latest[k]["version"]:
+                latest[k] = row
+    order = [g["segment_id"] for g in (a.get("video_groups") or {}).get("groups", [])]
+    result = []
+    for sid in dict.fromkeys([*order, *rows, *planned]):
+        row, job = rows.get(sid) or {}, planned.get(sid)
+        refs = row.get("source_revisions")
+        source = "首帧版本记录" if i == 5 else "视频请求记录"
+        if job and refs is None:
+            refs = job.get("ref_bindings")
+            source = "请求预览 · 未发送" if unsent else "请求方案 · 未确认提交"
+        elif i == 6 and latest:
+            current = latest.get(sid) or {}
+            output = row.get("result") or {}
+            if (current.get("storage_uri") and current["storage_uri"] == output.get("s3_url")
+                    and (row.get("segment") or {}).get("segment_id") == sid):
+                source = f"归档视频 · v{current['version']}"
+            else:
+                source = "快照记录 · 归档版本未核实"
+        if not isinstance(refs, list):
+            continue
+        images = []
+        for n, ref in enumerate(refs, 1):
+            if not isinstance(ref, dict):
+                ref = {}
+            rid = ref.get("resource_id") or "未知素材"
+            sha = ref.get("content_sha256")
+            path = files.by_sha.get(sha) if sha else files.by_uri.get(ref.get("s3_url"))
+            if path and not _mime(path).startswith("image/"):
+                path = None
+            images.append(card(names.get(rid, rid), key=rid, path=path,
+                               detail=dict(slot=n, revision=ref.get("revision"), content_sha256=sha)))
+        result.append(dict(segment=sid, source=source, images=images))
+    return result
+
+
 def card(name, text="", key=None, detail=None, path=None, edit=None):
     c = dict(name=name, key=key or name, text=text or "")
     if detail:
@@ -257,7 +313,7 @@ def outputs(s, i, files):
                 v.get("image_prompt"),
                 k,
                 dict(group=g, pair=v),
-                files.find((ar.get("first_frames") or {}).get(k, {})),
+                files.find(((ar.get("first_frames") or {}).get(k) or {}).get("image", {})),
             )
             put(
                 k + " · 视频词",

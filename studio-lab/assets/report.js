@@ -39,6 +39,26 @@ sources.forEach((g,gi)=>g.stages.forEach(s=>[...s.inputs,...s.outputs].forEach(x
    templates.set(x.dk,x)
  }
 })));
+let refIndex=0;
+const refGroups=sources.map((g,gi)=>{
+ const pairs=new Map();
+ for(const stage of g.stages.slice(4,6)){
+  for(const row of stage.ref_sets||[]){
+   if(!pairs.has(row.segment))pairs.set(row.segment,{sid:row.segment});
+   pairs.get(row.segment)[stage.id]=row;
+   for(const x of row.images){
+    x.id=items.length;x.group=gi;x.stage=stage.id;items.push(x);
+   }
+  }
+ }
+ return [...pairs.values()];
+});
+const refRows=()=>refGroups[group];
+const segmentLabel=sid=>/^segment_\d+$/.test(sid)?'第 '+sid.slice(8)+' 段':sid;
+function currentRef(s){
+ const x=s.outputs[selected];
+ return refRows().findIndex(r=>r.sid===x?.key||r.sid===x?.detail?.segment_id||r.sid===x?.detail?.key);
+}
 // The newest editable value wins; never export a stale input as a later-stage output.
 for(const x of items)if(x.dk&&templates.get(x.dk).text!==x.text)delete x.dk;
 function media(x){
@@ -79,7 +99,7 @@ function textPanel(x,showMedia=false){
 const listref=x=>x.key||x.name;
 const select=(k,options,sel)=>`<select aria-label="${e(k)}" data-select="${k}">${options.map((v,i)=>`<option value="${i}" ${i===sel?'selected':''}>${e(v)}</option>`).join('')}</select>`;
 function nav(){
- $('#nav').innerHTML=logo+`<nav class="navlinks" aria-label="报告页面">${[preview?'流程预览':'流程回放','实验对比',logName].map((n,i)=>`<button data-do="nav:${i}" class="navitem ${i===page?'on':''}">${ico(['flow','ab','activity'][i])}${n}${i?'<span class="cnt">'+[0,sources.length,records[group].length][i]+'</span>':''}</button>`).join('')}</nav>
+ $('#nav').innerHTML=logo+`<nav class="navlinks" aria-label="报告页面">${[preview?'流程预览':'流程回放','实验对比',logName].map((n,i)=>`<button data-do="nav:${i}" class="navitem ${i===page?'on':''}">${ico(['flow','ab','activity'][i])}${n}${i?'<span class="cnt">'+[0,sources.length,records[group].length][i]+'</span>':''}</button>`).join('')}${refGroups.some(rows=>rows.length)?`<button data-do="nav:3" class="navitem ${page===3?'on':''}">${ico('image')}分段参考图</button>`:''}</nav>
  <div class="end row"><span class="row sm off">${ico('disk')}离线报告</span><span class="split off"></span>${btn('修改草稿'+(Object.keys(draft).length?' · '+Object.keys(draft).length:''),'drafts','edit',Object.keys(draft).length?'sel':'')}${ib('info','about','报告说明')}</div>`
 }
 function heading(){
@@ -123,11 +143,40 @@ function stageHeader(){
  <div class="wrap">${btn('输入与产物','details','stack')}${nonempty(s.raw)?btn('节点数据','raw','code'):''}${n?btn((preview?'查看请求 · ':'查看调用 · ')+n,'trace','activity','strong'):''}</div></div>
  ${s.note?'<div class="hint '+(s.status==='error'||s.status==='partial'?'warn':'')+' mb">'+e(s.note)+'</div>':''}`
 }
+function referenceGrid(row,other,small=false){
+ if(!row)return empty('没有该段的参考图记录，无法确认。');
+ if(!row.images.length)return empty('该版本记录的参考图为 0 张。');
+ return `<div class="refgrid ${small?'':'refslots'}">`+row.images.map((x,j)=>{
+  const title='Image '+(j+1)+' · '+x.name;
+  const sha=x.detail?.content_sha256;
+  const matched=sha&&other?.images.findIndex(y=>y.detail?.content_sha256===sha);
+  const mark=small||!other||!sha?'':matched>=0?
+   `<small class="linkslot">${x.stage===5?'视频':'首帧生图'} Image ${matched+1}</small>`:
+   other.images.every(y=>y.detail?.content_sha256)?'<small class="onlyslot">仅本侧使用</small>':'';
+  return `<div class="refslot">${isImage(x)?`<button class="thumb" data-do="zoom:${x.id}" title="${e(title)}" aria-label="放大 ${e(title)}">${image(x)}<span class="cap">Image ${j+1}</span></button>`:`<div class="refmiss"><b>Image ${j+1}</b>未嵌入原图</div>`}<small title="${e(x.key)}">${e(x.name)}</small>${mark}</div>`
+ }).join('')+'</div>'
+}
+function referencePage(){
+ const rows=refRows();
+ if(!rows.length)return empty('当前组未记录首帧或视频的参考图。');
+ const pair=rows[refIndex]||rows[0];
+ const choices=rows.map(r=>segmentLabel(r.sid));
+ const panel=(id,title,icon)=>{
+  const row=pair[id],other=pair[id===5?6:5];
+  return box(ph(title,icon,row?pill(row.images.length+' 张',id===5?'teal':''):''),`<div class="sm mb">${e(row?.source||'暂无记录')}</div>`+referenceGrid(row,other),'reflane lane'+id)
+ };
+ return `<div class="between mb mobilewrap"><div class="wrap gap12"><h2>分段参考图</h2>${rows.length<=9?chips(choices.map(e),'refseg',refIndex):select('参考图分段',choices,refIndex)}</div><small>两侧按各自的 Image 顺序编号，点击可放大</small></div>
+ <div class="refpair">${panel(5,'首帧生图参考','image')}${panel(6,'视频生成参考','movie')}</div>
+ <p class="sm mt">下方标注另一侧相同图片的编号，按原文件摘要匹配。未嵌入的图片保留原编号。</p>`
+}
 function inputBody(s){
  const pics=s.inputs.filter(isImage), others=s.inputs.filter(x=>!isImage(x));
- const linked=pics.map((x,i)=>`<div><button class="thumb" data-do="item:${x.id}">${image(x)}<span class="cap">${pad(i+1)}</span></button><small title="${e(x.name)}">${e(x.name)}</small></div>`).join('');
+ const idx=s.id>=5?currentRef(s):-1, row=refRows()[idx]?.[s.id];
+ const bound=row?`<h4>${e(segmentLabel(row.segment))} · ${s.id===5?'首帧生图':'视频生成'}参考图</h4><div class="sm mt mb">${e(row.source)} · ${row.images.length} 张</div>${referenceGrid(row,null,true)}<div class="mt mb">${link('并排查看两套参考图','nav:3','go')}</div>`:'';
+ const linked=pics.map((x,i)=>`<div><button class="thumb" data-do="item:${x.id}">${image(x)}${s.id<5?`<span class="cap">${pad(i+1)}</span>`:''}</button><small title="${e(x.name)}">${e(x.name)}</small></div>`).join('');
  const otherRows=others.map(x=>`<button class="choice" data-do="item:${x.id}">${ico(isVideo(x)?'film':'doc')}<span class="grow"><b>${e(x.name)}</b><small>${e(clip(x.text||x.key||'',58))}</small></span>${ico('arrow')}</button>`).join('');
- return `${linked?'<div class="refgrid mb">'+linked+'</div>':''}
+ const all=linked?'<div class="refgrid mb">'+linked+'</div>':'';
+ return `${bound}${all&&s.id>=5?details('全部上游素材 · '+pics.length+' 张',all,!row):all}
  ${others.length>5&&pics.length?details('文字与其他输入 · '+others.length,otherRows):'<div class="inputRows">'+otherRows+'</div>'}
  ${s.inputs.length?'':empty('阶段快照中未提供单独的输入项。')}
  ${entries(s).length?'<div class="bottom">'+link(preview?'查看待发内容':'查阅实际模型输入','inputs','go')+'</div>':''}`
@@ -154,7 +203,7 @@ function workflow(){
   <div class="between mt mobilewrap"><span class="sm">${e(clip(x.key||'',32))}</span>${link('展开本项','item:'+x.id,'full')}</div>`
  }
  return `${graph()}${stageHeader()}<div class="tri">
- ${box(ph('阶段输入','in',pill(s.inputs.length+' 项')),inputBody(s))}
+ ${box(ph('阶段输入','in',s.id>=5&&refRows().length?link('分段参考图','nav:3','image'):pill(s.inputs.length+' 项')),inputBody(s))}
  ${box(ph(preview&&s.status==='planned'?'请求内容':'阶段输出','out',list.length>1?select('产物',list.map(x=>x.name),selected):''),middle,'primary')}
  ${box(visual?`<div class="phead">${tabs(['提示词与详情',processName],'side',side,'line')}${ib('full','item:'+x.id,'打开产物')}</div>`:ph(processName,'activity'),visual&&side===0?(x.text||x.detail?textPanel(x):empty('这里仅有媒体文件。')+process(s)):process(s),'last')}
  </div>`
@@ -303,7 +352,7 @@ async function copy(x){
 }
 function draw(up=false){
  if(pop.open)pop.close();
- nav();main.innerHTML=heading()+[workflow,compare,logs][page]()+`<footer><span>Studio Lab　/　${preview?'预览请求均未发送':historyMode?'历史回放 · 未重新生成':'* 表示部分调用缺少用量'}</span>${link('实验说明','about','info')}</footer>`;
+ nav();main.innerHTML=heading()+[workflow,compare,logs,referencePage][page]()+`<footer><span>Studio Lab　/　${preview?'预览请求均未发送':historyMode?'历史回放 · 未重新生成':'* 表示部分调用缺少用量'}</span>${link('实验说明','about','info')}</footer>`;
  if(page===2)showLog();
  if(page===0){
   const g=$('.graph'),n=$('.node.active');
@@ -319,8 +368,11 @@ function act(code){
  const [action,value]=code.split(':'),n=Number(value),x=items[n],s=stage();
  let up=false;
  switch(action){
- case 'nav':page=n;if(page===2)logsOpen();if(page===1){comparable();compareKey=s.outputs[selected]?.compare||''}up=true;break;
- case 'group':group=n;selected=preferred(stage());side=0;current=0;break;
+ case 'refseg':refIndex=n;break;
+ case 'nav':if(n===3&&page===0&&stg>=4)refIndex=Math.max(0,currentRef(s));page=n;if(page===2)logsOpen();if(page===1){comparable();compareKey=s.outputs[selected]?.compare||''}up=true;break;
+ case 'group':{
+  const sid=refRows()[refIndex]?.sid;group=n;refIndex=Math.max(0,refRows().findIndex(r=>r.sid===sid));
+ }selected=preferred(stage());side=0;current=0;break;
  case 'stage':page=0;stg=n;selected=preferred(stage());side=0;up=true;break;
  case 'compareStage':stg=n;compareKey='';break;
  case 'review':group=n;page=0;side=0;selected=Math.max(0,stage().outputs.findIndex(t=>t.compare===compareKey));up=true;break;
@@ -328,7 +380,7 @@ function act(code){
  case 'previous':case 'next':selected=(selected+(action==='next'?1:-1)+s.outputs.length)%s.outputs.length;side=0;break;
  case 'side':side=n;break;
  case 'item':modal(e(x.name),textPanel(x,true));return;
- case 'zoom':modal(e(x.name)+'　<small>点击切换原尺寸</small>',image(x),'view');return;
+ case 'zoom':modal(e((x.detail?.slot?'Image '+x.detail.slot+' · ':'')+x.name)+'　<small>点击切换原尺寸</small>',image(x),'view');return;
  case 'copy':copy(x);return;
  case 'close':pop.close();return;
  case 'raw':modal(stages[stg]+' · 节点数据',pre(s.raw),'wide');return;
@@ -362,6 +414,7 @@ document.addEventListener('input',ev=>{if(ev.target.id==='find'){search=ev.targe
 document.addEventListener('change',ev=>{
  const t=ev.target;switch(t.dataset.select){
  case '实验组':act('group:'+t.value);return;
+ case '参考图分段':act('refseg:'+t.value);return;
  case '产物':act('out:'+t.value);return;
  case '对照产物':compareKey=comparable()[+t.value][0];draw();return
  }
@@ -373,4 +426,5 @@ for(const g of sources){
   stg=(featured||last).id-1;selected=preferred(stage())
  }
 }
+if(refRows().length&&(d.open_references||location.hash==='#references'))page=3;
 draw();
