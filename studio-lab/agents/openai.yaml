@@ -1,0 +1,4 @@
+interface:
+  display_name: "Studio Lab · 分阶段测试"
+  short_description: "复用短剧生产流程测试任意阶段，生成可视化报告并对比多个版本"
+  default_prompt: "请用 $studio-lab 复用现有单集的上游数据，对指定阶段做独立测试并生成离线交互报告。"
