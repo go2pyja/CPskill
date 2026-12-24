@@ -4,6 +4,8 @@
 
 团队只需本仓库和 Python。执行器使用随包的生产代码。只做预览和回放时无需网关、AWS 或数据库凭据。模型、图片、视频和在线导入需要各自的授权。
 
+测试带字幕的交付时建议安装 FFmpeg 并将 `ffprobe` 加入 PATH。仅当云端烧录成功且缺少必需的时长字段时，独立版会核验文件摘要并调用它实测时长。正常回执、无字幕任务和离线预览不依赖它。
+
 ## 交给 Codex 安装
 
 把这一段发给 Codex 即可。
@@ -49,7 +51,7 @@ python -I -B tools/sync.py --source <path-to-production> --ref HEAD
 
 # 更新本仓库中的生成目录，构建团队 ZIP，不推送
 python -I -B tools/sync.py --source <path-to-production> --ref <commit> --apply --zip dist/studio-lab.zip
-python -I -B tests/offline.py
+python -I -B -m unittest discover -s tests -p "*.py"
 git diff --stat
 git diff -- studio-lab/runtime
 ```

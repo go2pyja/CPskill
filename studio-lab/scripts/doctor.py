@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import importlib
 import json
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -57,6 +58,7 @@ def main():
     sys.path[:0] = [str(HOME / "scripts"), str(RUNTIME / "src")]
     import engine
     import lab
+    import burn_receipt
     from chain_parallelism.skill_runtime.registry import reference_content
 
     for module in (
@@ -74,6 +76,9 @@ def main():
     for name in ("psycopg", "boto3", "sqlalchemy", "PIL"):
         importlib.import_module(name)
     require(info["contract"] == engine.contract_digest(), "合同摘要错误")
+    require(callable(burn_receipt.build_client), "字幕交付适配器不可用")
+    if not shutil.which("ffprobe"):
+        print("提示：仅当字幕烧录回执缺少时长时，需要 FFmpeg 的 ffprobe 核验成片。")
     refs = engine.snapshot()
     for r in refs.values():
         reference_content(r)
@@ -81,6 +86,13 @@ def main():
     import asyncio
     from types import SimpleNamespace
 
+    async def check_structured_step():
+        recorder = engine.Recorder("studio-lab-check", None, 0, True)
+        async with recorder.step("assess_opening", stage="creative") as step:
+            step.set_schema_chars(42)
+            require(step.record.schema_chars == 42, "首帧审查和字幕校对的结构化记录器不可用")
+
+    asyncio.run(check_structured_step())
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         target = a.out.resolve() if a.out else tmp / "output"

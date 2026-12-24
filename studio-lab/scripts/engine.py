@@ -6,7 +6,6 @@ import time
 import uuid
 from contextlib import AsyncExitStack, asynccontextmanager
 from copy import deepcopy
-from datetime import UTC, datetime
 from types import SimpleNamespace as NS
 
 import media
@@ -23,6 +22,7 @@ from chain_parallelism.llm_gateway.factory import (
 from chain_parallelism.llm_gateway.factory import (
     close_shared_async_client as close_shared_async_client,
 )
+from chain_parallelism.observability import StepHandle, StepRecord
 from chain_parallelism.orchestration.review_contract import ReviewReply
 from chain_parallelism.production import ProductionOptions, production_params
 from chain_parallelism.skill_runtime.registry import snapshot_references
@@ -97,13 +97,6 @@ class Never:
         raise RuntimeError("预览禁止访问模型")
 
 
-class Handle:
-    def __init__(self):
-        self.record = NS(attempts=1, started_at=datetime.now(UTC))
-
-    set_artifact = set_prompt = set_output = set_usage = writer
-
-
 class Recorder:
     def __init__(self, tid, store, limit, preview):
         self.task_id = tid
@@ -117,10 +110,21 @@ class Recorder:
         self.tool_names = []
         self.stage_recorder = None
         self.attachments = []
+        self._attempts = {}
 
     @asynccontextmanager
-    async def step(self, *a, **kw):
-        yield Handle()
+    async def step(self, name, *, stage=None, model=None, params=None):
+        # Reuse the bundled handle contract without creating a RunReporter or any sinks.
+        self._attempts[name] = self._attempts.get(name, 0) + 1
+        record = StepRecord(
+            task_id=self.task_id,
+            stage=stage or self.stage,
+            step=name,
+            model=model,
+            params=dict(params or {}),
+            attempts=self._attempts[name],
+        )
+        yield StepHandle(record)
 
     async def put_artifact(self, *a, **kw):
         pass
@@ -541,6 +545,10 @@ async def cache_media(s, files, store, trial):
             key = urlsplit(uri).path.lstrip("/")
             if "/" + store.lab_id + "/" not in "/" + key:
                 continue
+            if verified := getattr(store, "verified_videos", {}).get(uri):
+                path, sha = verified
+                files.add(uri, path, sha)
+                continue
             dest = trial / (digest(uri)[:24] + (".mp4" if key.endswith(".mp4") else ".img"))
             if key.endswith(".mp4"):
                 await asyncio.to_thread(store.client().download_file, store.bucket, key, str(dest))
@@ -675,9 +683,13 @@ async def run(src, refs, settings, args, stages, trial, files, changed, source):
                             "partial",
                             "failed",
                         ):
-                            raise Stop("审核或字幕交付尚未完成 " + str(s.get("last_issues") or ""))
+                            error = (s["artifacts"].get("subtitles") or {}).get("error")
+                            raise Stop("审核或字幕交付尚未完成 " + str(error or s.get("last_issues") or ""))
                         if phase == "delivery" and s["artifacts"].get("video_concat"):
-                            st.update(status="ok", note="已生成交付文件")
+                            note = "已生成交付文件"
+                            if s["artifacts"]["video_concat"].get("duration_source") == "ffprobe":
+                                note += "，字幕成片时长由本机核验"
+                            st.update(status="ok", note=note)
                             return
                     elif mode == "review":
                         if phase == "videos" and not args.delivery:

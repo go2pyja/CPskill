@@ -27,6 +27,7 @@ PUBLIC_FILES = (
     "references/import.md",
     "references/media.md",
     "references/run.md",
+    "scripts/burn_receipt.py",
     "scripts/catalog.py",
     "scripts/engine.py",
     "scripts/lab.py",

@@ -181,6 +181,7 @@ def _store(settings, task_id, files):
                 prefix=owner_prefix(settings.s3_prefix, "studio-lab:" + task_id),
             )
             self.lab_id = task_id
+            self.verified_videos = {}
             self.local = {}
             self.aliases = {}
             self.staged = set()
@@ -347,7 +348,11 @@ async def bind(
         if delivery:
             if not settings.concat_lambda_arn:
                 raise ValueError("交付需要项目的 CONCAT_LAMBDA_ARN 配置。")
-            ctx.video_concat = prod.build_concat_context(ctx.task_id, settings=settings, store=store)
+            from burn_receipt import build_client
+
+            ctx.video_concat = prod.build_concat_context(
+                ctx.task_id, settings=settings, store=store, client=build_client(settings, store, run_dir)
+            )
             if asr_subtitles_enabled(p):
                 from chain_parallelism.api_services.asr import build_asr_service
 

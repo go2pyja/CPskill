@@ -265,8 +265,18 @@ def outputs(s, i, files):
                 detail=g,
                 edit=f"artifacts.prompt_pairs.{k}.video_prompt",
             )
-        if ar.get("frame_review_issues"):
-            put("首帧审查", detail=ar["frame_review_issues"])
+        reviews = ar.get("frame_review_index") or {}
+        issues = ar.get("frame_review_issues") or {}
+        if reviews or issues:
+            labels = {"pass": "通过", "mismatch": "有偏差", "unavailable": "未能看图",
+                      "uncertain": "无法确认", "redraw_failed": "重画失败"}
+            lines = []
+            for sid, frame in (ar.get("first_frames") or {}).items():
+                entry = reviews.get(sid, {}).get(frame.get("revision"), {})
+                label = labels.get(entry.get("status"), "无当前版本回执")
+                note = issues.get(sid, {}).get("suggestion") or ""
+                lines.append(f"{sid} · {label}  {note}".strip())
+            put("首帧审查", "\n".join(lines), detail={"版本记录": reviews, "问题": issues})
     elif i == 6:
         vids = (
             ar.get("videos")
@@ -288,9 +298,28 @@ def outputs(s, i, files):
                     path=files.find(v),
                     edit=f"artifacts.prompt_pairs.{k}.video_prompt" if pair else None,
                 )
-        for k, label in [("delivery", "交付成片"), ("video_concat", "合并视频"), ("subtitles", "字幕")]:
-            if v := ar.get(k):
-                put(label, detail=v, path=files.find(v))
+        if v := ar.get("delivery"):
+            put("交付成片", detail=v, path=files.find(v))
+        sub = ar.get("subtitles") or {}
+        master = sub.get("clean_video") or {}
+        burned = sub.get("final_video") or {}
+        if sub.get("status") == "succeeded" and burned.get("output_uri"):
+            ms = burned.get("duration_ms")
+            info = f"{ms / 1000:.3f} 秒" if type(ms) is int else ""
+            if burned.get("duration_source") == "ffprobe":
+                info += " · 烧录回执缺少时长，已核对文件 SHA-256 并用 ffprobe 实测。"
+            put("字幕成片", info, detail=burned, path=files.find(burned))
+        elif not master and (v := ar.get("video_concat")):
+            put("合并视频", detail=v, path=files.find(v))
+        if master:
+            put("无字幕母版", detail=master, path=files.find(master))
+        if sub:
+            status = sub.get("status")
+            text = {"failed": "字幕交付失败", "unknown": "字幕回执待确认",
+                    "no_speech": "未识别到对白，无需烧录字幕。", "succeeded": "烧录完成"}.get(status, "字幕处理中")
+            if sub.get("error"):
+                text += "\n" + str(sub["error"])
+            put("字幕", text, detail=sub)
     return result
 
 
